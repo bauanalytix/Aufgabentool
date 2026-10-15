@@ -1,4 +1,4 @@
-const CACHE_NAME = "mein-tag-v12-2026-09-26";
+const CACHE_NAME = "mein-tag-v13-2026-10-15";
 const APP_FILES = [
   "/",
   "/index.html",

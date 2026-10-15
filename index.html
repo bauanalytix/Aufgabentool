@@ -182,19 +182,32 @@ h3{
 }
 
 .task.arbeit{
-  border-left:7px solid #3f6f4a;
+  border:1px solid #83af8a;
+  background:#d8eadb;
 }
 .task.privat{
-  border-left:7px solid #6a4c93;
+  border:1px solid #aa8bc9;
+  background:#e8dcf4;
 }
 .task.termin{
-  border-left:7px solid #b54444;
-  border-color:#e7b9b9;
-  background:#fdecec;
+  border:1px solid #d98e94;
+  background:#f5d9dc;
 }
 .task.termin .task-label{
   color:#9b2c2c;
   font-weight:700;
+}
+.task.wichtig{
+  border:1px solid #c9aa47;
+  background:#f7e7aa;
+}
+.task.wichtig .task-label{
+  color:#76560b;
+  font-weight:700;
+}
+.task.done{
+  background:#eeeeee;
+  border-color:#d0d0d0;
 }
 .task-label{
   font-size:10px;
@@ -582,10 +595,12 @@ body[data-theme="tuerkis"]{
   .print-sheet h1{margin:0 0 4mm;padding-bottom:2mm;border-bottom:1px solid #999;font-size:15pt;font-weight:600;}
   .print-list{list-style:none;margin:0;padding:0;}
   .print-task{display:flex;gap:2mm;align-items:flex-start;margin:0 0 1.5mm;padding:1.5mm 2mm;border:1px solid #bbb;border-left-width:3mm;border-radius:2mm;break-inside:avoid;}
-  .print-task.arbeit{border-left-color:#3f6f4a;}
-  .print-task.privat{border-left-color:#6a4c93;}
-  .print-task.termin{border-left-color:#b54444;border-color:#e7b9b9;background:#fdecec;}
+  .print-task.arbeit{border-color:#83af8a;background:#d8eadb;}
+  .print-task.privat{border-color:#aa8bc9;background:#e8dcf4;}
+  .print-task.termin{border-color:#d98e94;background:#f5d9dc;}
+  .print-task.wichtig{border-color:#c9aa47;background:#f7e7aa;}
   .print-task.termin .print-section{color:#9b2c2c;font-weight:700;}
+  .print-task.wichtig .print-section{color:#76560b;font-weight:700;}
   .print-check{flex:0 0 auto;font-size:12pt;line-height:1;}
   .print-task-content{display:block;min-width:0;}
   .print-section{display:block;margin-bottom:.4mm;color:#666;font-size:7pt;letter-spacing:.04em;text-transform:uppercase;}
@@ -682,6 +697,7 @@ body[data-theme="tuerkis"]{
           <option value="arbeit">Arbeit</option>
           <option value="privat">Privat</option>
           <option value="termin">Termin</option>
+          <option value="wichtig">Wichtig</option>
         </select>
         <button class="btn" onclick="addTaskFromInput()">Hinzufügen</button>
       </div>
@@ -1126,8 +1142,8 @@ function renderUnifiedList(){
        !ideas[task.category]) return;
 
     const row=document.createElement("div");
-    row.className="task " + (task.section || "");
-    const label = task.section === "arbeit" ? "Arbeit" : task.section === "termin" ? "Termin" : "Privat";
+    row.className="task " + (task.section || "") + (task.done ? " done" : "");
+    const label = task.section === "arbeit" ? "Arbeit" : task.section === "termin" ? "Termin" : task.section === "wichtig" ? "Wichtig" : "Privat";
     row.innerHTML=`
       <div style="display:flex;align-items:center;gap:8px;">
         <button class="btn check ${task.done?'checked':''}" title="Erledigt / offen">✓</button>
@@ -1711,8 +1727,8 @@ function printCurrentDay(){
   }
 
   const taskRows = tasks.map(task => {
-    const section = task.section === "arbeit" ? "Arbeit" : task.section === "termin" ? "Termin" : "Privat";
-    const sectionClass = task.section === "arbeit" ? "arbeit" : task.section === "termin" ? "termin" : "privat";
+    const section = task.section === "arbeit" ? "Arbeit" : task.section === "termin" ? "Termin" : task.section === "wichtig" ? "Wichtig" : "Privat";
+    const sectionClass = task.section === "arbeit" ? "arbeit" : task.section === "termin" ? "termin" : task.section === "wichtig" ? "wichtig" : "privat";
     const doneClass = task.done ? " done" : "";
     const checkbox = task.done ? "☒" : "☐";
     return `
