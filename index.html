@@ -807,7 +807,11 @@ let workRecurring = loadWorkRecurring() || [
 
 let privateRecurring = loadPrivateRecurring() || [];
 
-let selectedDate = toISO(new Date());
+const dayFormatter = new Intl.DateTimeFormat("sv-SE",{
+  timeZone:"Europe/Berlin", year:"numeric", month:"2-digit", day:"2-digit"
+});
+let displayedToday = berlinDay();
+let selectedDate = displayedToday;
 let selectedEditCategory = "haushalt";
 let data = loadData();
 
@@ -861,9 +865,10 @@ function savePrivateRecurring(){
   scheduleFirebaseSave();
 }
 function toISO(date){return `${date.getFullYear()}-${pad(date.getMonth()+1)}-${pad(date.getDate())}`}
+function berlinDay(date=new Date()){return dayFormatter.format(date)}
 function parseISO(iso){return new Date(iso+"T12:00:00")}
 function addDays(date,days){const d=new Date(date);d.setDate(d.getDate()+days);return d}
-function next14Days(){const today=new Date();return Array.from({length:14},(_,i)=>toISO(addDays(today,i)))}
+function next14Days(){const today=parseISO(berlinDay());return Array.from({length:14},(_,i)=>toISO(addDays(today,i)))}
 function weekday(iso){return new Intl.DateTimeFormat("de-DE",{weekday:"short"}).format(parseISO(iso))}
 function longDate(iso){return new Intl.DateTimeFormat("de-DE",{weekday:"long",day:"2-digit",month:"2-digit",year:"numeric"}).format(parseISO(iso))}
 function isWeekday(iso){const d=parseISO(iso).getDay();return d>=1&&d<=5}
@@ -1608,68 +1613,108 @@ function closeFluseThoughts(){
   window.scrollTo({top:0,left:0});
 }
 
-function autoArchiveDueDays(){
-  const now = new Date();
-  const today = toISO(now);
-  const includeToday = now.getHours() === 23 && now.getMinutes() >= 59;
+function rollOverPastDays(state, today, now){
+  state.archive ??= [];
+  state.suppressedByDate ??= {};
+  state.notesByDate ??= {};
   const dates = new Set([
-    ...Object.keys(data.byDate || {}),
-    ...Object.keys(data.notesByDate || {})
+    ...Object.keys(state.byDate),
+    ...Object.keys(state.notesByDate),
+    ...Object.keys(state.suppressedByDate)
   ]);
-  let changed = false;
+  const past = [...dates].filter(date => /^\d{4}-\d{2}-\d{2}$/.test(date) && date < today).sort();
+  if(!past.length) return false;
 
-  dates.forEach(date => {
-    if(!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
-    if(date > today || (date === today && !includeToday)) return;
-
-    const doneTasks = (data.byDate[date] || []).filter(task => task.done).map(task => task.text);
-    const note = (data.notesByDate && data.notesByDate[date]) || "";
-    if(doneTasks.length === 0 && !note.trim()) return;
-
-    const existing = data.archive.find(entry => entry.date === date);
-    if(existing){
-      // Bereits archivierte Aufgaben bleiben erhalten. Später erledigte
-      // Aufgaben desselben Tages werden ohne doppelte Einträge ergänzt.
-      const mergedTasks = (existing.tasks || []).slice();
-      const remaining = new Map();
-      mergedTasks.forEach(text => remaining.set(text,(remaining.get(text) || 0)+1));
-      doneTasks.forEach(text => {
-        const count = remaining.get(text) || 0;
-        if(count) remaining.set(text,count-1);
-        else mergedTasks.push(text);
-      });
-      const updatedNote = note.trim() ? note : (existing.note || "");
-      if(JSON.stringify(existing.tasks || []) === JSON.stringify(mergedTasks) && existing.note === updatedNote) return;
-      existing.tasks = mergedTasks;
-      existing.note = updatedNote;
-      existing.archivedAt = now.toISOString();
-    }else{
-      data.archive.push({
-        date,
-        label: longDate(date),
-        tasks: doneTasks,
-        note,
-        automatic: true,
-        archivedAt: now.toISOString()
-      });
-    }
-    changed = true;
+  const latestDates = new Map();
+  Object.entries(state.byDate).forEach(([date,tasks]) => {
+    (tasks || []).forEach(task => {
+      if(task.id && date > (latestDates.get(task.id) || "")) latestDates.set(task.id,date);
+    });
   });
+  const current = state.byDate[today] || [];
+  const carriedIds = new Set();
+  const carried = [];
+  for(const date of past){
+    const completed = [];
+    const note = state.notesByDate[date] || "";
+    (state.byDate[date] || []).forEach((task,index) => {
+      const id = task.id || `legacy_${date}_${index}`;
+      if(task.done){
+        completed.push({id,text:task.text});
+      }else if(task.recurring !== true && (!task.id || latestDates.get(id) === date) && !carriedIds.has(id)){
+        carried.push({...task,id});
+        carriedIds.add(id);
+      }
+    });
 
-  if(changed){
-    save();
-    renderArchive();
+    if(completed.length || note.trim()) archiveDay(state.archive,date,completed,note,now);
+    delete state.byDate[date];
+    delete state.notesByDate[date];
+    delete state.suppressedByDate[date];
   }
+
+  if(carried.length){
+    // Ohne App-Start dazwischen ist der direkte Übertrag auf heute gleichwertig.
+    state.byDate[today] = current.concat(carried);
+    renumberTasks(state.byDate[today]);
+  }
+  return true;
 }
 
-function scheduleNextAutoArchive(){
-  const now = new Date();
-  const next = new Date(now.getFullYear(),now.getMonth(),now.getDate(),23,59);
-  if(next <= now) next.setDate(next.getDate()+1);
+function archiveDay(archive,date,completed,note,now){
+  let entry = archive.find(item => item.date === date);
+  if(!entry){
+    entry = {date,label:longDate(date),tasks:[],note:"",automatic:true};
+    archive.push(entry);
+  }
+  const tasks = entry.tasks || [];
+  const ids = tasks.map((_,index) => entry.taskIds?.[index] ?? null);
+  const archivedIds = new Set(ids);
+  const legacySlots = new Map();
+  tasks.forEach((text,index) => {
+    if(ids[index] !== null) return;
+    if(!legacySlots.has(text)) legacySlots.set(text,[]);
+    legacySlots.get(text).push(index);
+  });
+  for(const {id,text} of completed){
+    if(archivedIds.has(id)) continue;
+    archivedIds.add(id);
+    const slot = legacySlots.get(text)?.shift();
+    if(slot !== undefined){
+      ids[slot] = id;
+    }else{
+      tasks.push(text);
+      ids.push(id);
+    }
+  }
+  entry.tasks = tasks;
+  entry.taskIds = ids;
+  if(note.trim()) entry.note = note;
+  entry.archivedAt = now.toISOString();
+}
+
+function checkDayRollover(now=new Date()){
+  const today = berlinDay(now);
+  const dayChanged = today !== displayedToday;
+  // Ein anderer Tab kann den Wechsel bereits gespeichert haben.
+  if(dayChanged && !syncIsActive) data = loadData();
+  const changed = rollOverPastDays(data,today,now);
+  if(selectedDate < today) selectedDate = today;
+  displayedToday = today;
+  if(changed) save();
+  return changed || dayChanged;
+}
+
+function refreshDay(){
+  if(checkDayRollover()) render();
+}
+
+function scheduleDayRollover(){
+  // An der nächsten vollen Minute prüfen, auch über Sommerzeitwechsel hinweg.
   setTimeout(() => {
-    autoArchiveDueDays();
-    scheduleNextAutoArchive();
-  }, next.getTime()-now.getTime());
+    try{refreshDay()}
+    finally{scheduleDayRollover()}
+  },60000 - Date.now() % 60000);
 }
 
 function toggleArchive(){
@@ -1827,6 +1872,7 @@ function loadBackupFile(event){
       }
 
       suppressFirebaseSave = false;
+      checkDayRollover();
       applySavedTheme();
       render();
       scheduleFirebaseSave();
@@ -2316,16 +2362,16 @@ function setTheme(theme){
   scheduleFirebaseSave();
 }
 
+checkDayRollover();
 removeAutomaticIdeaPlaceholders();
 migrateTaskPositions();
 applySavedTheme();
 render();
-autoArchiveDueDays();
-scheduleNextAutoArchive();
+scheduleDayRollover();
 document.addEventListener("visibilitychange",() => {
-  if(!document.hidden) autoArchiveDueDays();
+  if(!document.hidden) refreshDay();
 });
-window.addEventListener("pageshow",autoArchiveDueDays);
+window.addEventListener("pageshow",refreshDay);
 save();
 if("serviceWorker" in navigator){
   window.addEventListener("load",()=>navigator.serviceWorker.register("service-worker.js").catch(console.warn));

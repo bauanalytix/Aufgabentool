@@ -1,10 +1,10 @@
-const CACHE_NAME = "mein-tag-v13-2026-10-15";
+const CACHE_NAME = "mein-tag-tageswechsel";
+const START_PAGE = new URL("index.html",self.registration.scope).href;
 const APP_FILES = [
-  "/",
-  "/index.html",
-  "/manifest.webmanifest",
-  "/assets/app-icon.svg",
-  "/assets/fluse-klein.png"
+  "index.html",
+  "manifest.webmanifest",
+  "assets/app-icon.svg",
+  "assets/fluse-klein.png"
 ];
 
 self.addEventListener("install",event=>{
@@ -15,7 +15,7 @@ self.addEventListener("install",event=>{
 self.addEventListener("activate",event=>{
   event.waitUntil(
     caches.keys()
-      .then(keys=>Promise.all(keys.filter(key=>key!==CACHE_NAME).map(key=>caches.delete(key))))
+      .then(keys=>Promise.all(keys.filter(key=>key.startsWith("mein-tag-") && key!==CACHE_NAME).map(key=>caches.delete(key))))
       .then(()=>self.clients.claim())
   );
 });
@@ -30,11 +30,13 @@ self.addEventListener("fetch",event=>{
       // Handy- und Laptop-Apps Korrekturen ohne veraltete HTML-Zwischenstände.
       fetch(event.request,{cache:"no-store"})
         .then(response=>{
-          const copy=response.clone();
-          caches.open(CACHE_NAME).then(cache=>cache.put("/index.html",copy));
+          if(response.ok){
+            const copy=response.clone();
+            caches.open(CACHE_NAME).then(cache=>cache.put(START_PAGE,copy));
+          }
           return response;
         })
-        .catch(()=>caches.match("/index.html"))
+        .catch(()=>caches.match(START_PAGE))
     );
     return;
   }
