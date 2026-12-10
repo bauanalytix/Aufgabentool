@@ -7,7 +7,7 @@
   const SITE='https://mein-tag-fluse-verbindung.bauanalytix-8948.chatgpt.site';
   const ENABLED='mein-tag-fluse-enabled-v1', OWNER='mein-tag-fluse-owner-v1';
   let user=null,db=null,auth=null,root=null,applying=false,busy=false,ready=false;
-  let baseline={},remote={},suggestions=[],stops=[],prefix='',popup=null,nonce='',sdkPromise=null;
+  let baseline={},remote={},suggestions=[],stops=[],prefix='',popup=null,nonce='',sdkPromise=null,lastOrderTime=0;
   const status=document.getElementById('fluseStatus'), list=document.getElementById('fluseSuggestions');
   const setStatus=text=>{status.textContent=text;};
   const today=()=>berlinDay(new Date());
@@ -23,7 +23,8 @@
   }
   function remember(){localStorage.setItem('mein-tag-fluse-baseline-'+user.uid,JSON.stringify(baseline));}
   function enqueue(op){
-    const id=unique(),order=String(Date.now()).padStart(16,'0')+'_'+id;
+    lastOrderTime=Math.max(Date.now(),lastOrderTime+1);
+    const id=unique(),order=String(lastOrderTime).padStart(16,'0')+'_'+id;
     localStorage.setItem(prefix+id,JSON.stringify({...op,id,order}));
   }
   function localChanged(){
@@ -163,7 +164,7 @@
     }catch(error){setStatus(error?.code==='auth/popup-blocked'?'Bitte Pop-ups für Mein Tag erlauben und erneut anmelden.':'Anmeldung nicht abgeschlossen. Bitte erneut versuchen.');}
   });
   document.getElementById('flusePair').addEventListener('click',()=>{
-    if(!user)return;nonce=unique();popup=window.open(SITE+'/connect','mein-tag-fluse-verbinden','popup,width=680,height=760');
+    if(!user)return;nonce=unique();popup=window.open(SITE+'/connect','mein-tag-fluse-'+nonce,'popup,width=680,height=760');
     if(!popup)setStatus('Bitte Pop-ups erlauben und erneut „Mit Fluse verbinden“ drücken.');
     else setStatus('Schließe die Anmeldung im Verbindungsfenster ab. Falls nötig danach noch einmal „Mit Fluse verbinden“ drücken.');
   });
