@@ -1,4 +1,4 @@
-const CACHE_NAME = "mein-tag-fluse-2";
+const CACHE_NAME = "mein-tag-fluse-nummern-1";
 const START_PAGE = new URL("index.html",self.registration.scope).href;
 const APP_FILES = [
   "index.html",

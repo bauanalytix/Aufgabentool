@@ -30,6 +30,8 @@ Automatische Tests: `node --test .tests/tageswechsel.test.cjs`.
 
 GitHub Pages veröffentlicht Änderungen auf `main` automatisch. Für die installierbare App unter `mein-tag-daniela.web.app` den getesteten Stand aus dem Hauptordner mit `firebase deploy --only hosting --project rueckrufliste-1caf7` veröffentlichen. Firestore-Regeln sind davon ausgenommen. Die installierte App anschließend online neu öffnen.
 
+Korrektur der Nummernvergabe nach Einführung der Fluse-Verbindung: Unveränderte Synchronisationsstände bauen die Aufgabenliste nicht mehr neu auf. Während die Nummernauswahl den Fokus hat, werden eingehende Änderungen zurückgestellt und nach Verlassen der Auswahl abgeglichen. Die lokale Wahl bleibt im dauerhaften Ausgang erhalten. Vier zusätzliche Regressionstests prüfen unveränderte Abgleiche, Änderungen während der Auswahl, Nummernwahl mit anschließendem Sortieren und das Leeren einer Nummer.
+
 ## Frühere Firebase-Synchronisation
 
 Die folgenden Hinweise beschreiben die frühere Cloud-Einrichtung.

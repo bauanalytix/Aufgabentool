@@ -7,7 +7,7 @@
   const SITE='https://mein-tag-fluse-verbindung.bauanalytix-8948.chatgpt.site';
   const ENABLED='mein-tag-fluse-enabled-v1', OWNER='mein-tag-fluse-owner-v1';
   let user=null,db=null,auth=null,root=null,applying=false,busy=false,ready=false;
-  let baseline={},remote={},suggestions=[],stops=[],prefix='',popup=null,nonce='',sdkPromise=null,lastOrderTime=0;
+  let baseline={},remote={},suggestions=[],stops=[],prefix='',popup=null,nonce='',sdkPromise=null,lastOrderTime=0,remoteApplyPending=false;
   const status=document.getElementById('fluseStatus'), list=document.getElementById('fluseSuggestions');
   const setStatus=text=>{status.textContent=text;};
   const today=()=>berlinDay(new Date());
@@ -38,34 +38,48 @@
   window.fluseSync={localChanged:()=>{try{localChanged();}catch{setStatus('Die Synchronisierung konnte nicht gespeichert werden. Bitte die App geöffnet lassen und den Gerätespeicher prüfen.');}}};
   function applyRemote(){
     if(!user||!ready)return;
+    // Native select menus are owned by the focused element. Replacing the list
+    // while a number is being chosen closes that menu, including on sync echoes.
+    if(document.activeElement?.matches('.position-input')){remoteApplyPending=true;return;}
+    remoteApplyPending=false;
+    const before=JSON.stringify(core.capture(data,baseline));
     const effective=core.overlay(remote,operations(),today());
+    const next={...data,
+      byDate:Object.fromEntries(Object.entries(data.byDate||{}).map(([date,tasks])=>[date,tasks.filter(t=>!Object.hasOwn(effective,t.id)).map(t=>({...t}))])),
+      archive:(data.archive||[]).map(entry=>({...entry,tasks:[...(entry.tasks||[])],taskIds:[...(entry.taskIds||[])]}))
+    };
     applying=true;
     try{
-      for(const [date,tasks] of Object.entries(data.byDate||{}))data.byDate[date]=tasks.filter(t=>!Object.hasOwn(effective,t.id));
       // Remove identified archive slots before inserting the canonical record.
       // Legacy slots without IDs remain available to archiveDay's deduplication.
-      for(const entry of data.archive||[]){
+      for(const entry of next.archive){
         const keep=(entry.tasks||[]).map((text,index)=>({text,id:entry.taskIds?.[index]??null})).filter(slot=>!slot.id||!Object.hasOwn(effective,slot.id));
         entry.tasks=keep.map(slot=>slot.text);entry.taskIds=keep.map(slot=>slot.id);
       }
       for(const value of Object.values(effective)){
         if(!value||!/^\d{4}-\d{2}-\d{2}$/.test(value.date)||['deleted','expired'].includes(value.state))continue;
         if(value.date<today()&&(value.done||value.state==='archived')){
-          archiveDay(data.archive,value.date,[{id:value.id,text:value.text}],'',new Date());continue;
+          archiveDay(next.archive,value.date,[{id:value.id,text:value.text}],'',new Date());continue;
         }
         if(value.state==='archived'){
-          archiveDay(data.archive,value.date,[{id:value.id,text:value.text}],'',new Date());continue;
+          archiveDay(next.archive,value.date,[{id:value.id,text:value.text}],'',new Date());continue;
         }
         if(value.recurring&&value.date<today())continue;
         const date=value.date<today()?today():value.date;
         const task=makeTask(value.text,value.section,value.category,value.recurring,value.id);
         task.done=value.done;task.position=value.position;task.requestedPosition=value.requestedPosition;
-        (data.byDate[date]||=[]).push(task);
+        (next.byDate[date]||=[]).push(task);
       }
-      sortAllTaskListsByPosition();
+      Object.values(next.byDate).forEach(tasks=>{sortTaskListByStoredPosition(tasks);renumberTasks(tasks);});
+      // Server timestamps, polling and unchanged snapshots need no UI rebuild.
+      if(JSON.stringify(core.capture(next,baseline))===before)return;
+      data=next;
       baseline=core.capture(data,baseline);remember();save();render();
     }finally{applying=false;}
   }
+  document.addEventListener('focusout',event=>{
+    if(event.target.matches?.('.position-input'))queueMicrotask(()=>{if(remoteApplyPending)applyRemote();});
+  });
   async function send(op){
     const ref=root.collection('fluseTasks').doc(op.taskId),receipt=root.collection('fluseReceipts').doc(op.id);
     const result=await db.runTransaction(async tx=>{

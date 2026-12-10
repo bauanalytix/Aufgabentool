@@ -1183,7 +1183,7 @@ function renderUnifiedList(){
       option.textContent=String(number);
       positionInput.appendChild(option);
     }
-    positionInput.value=Number.isInteger(Number(task.requestedPosition))
+    positionInput.value=Number.isInteger(Number(task.requestedPosition)) && Number(task.requestedPosition)>=1 && Number(task.requestedPosition)<=15
       ? String(task.requestedPosition)
       : "";
     positionInput.onchange=()=>setTaskPosition(index,positionInput.value);
