@@ -1,7 +1,9 @@
-const CACHE_NAME = "mein-tag-tageswechsel";
+const CACHE_NAME = "mein-tag-fluse-1";
 const START_PAGE = new URL("index.html",self.registration.scope).href;
 const APP_FILES = [
   "index.html",
+  "fluse-core.js",
+  "fluse-sync.js",
   "manifest.webmanifest",
   "assets/app-icon.svg",
   "assets/fluse-klein.png"

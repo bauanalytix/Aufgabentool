@@ -703,6 +703,15 @@ body[data-theme="tuerkis"]{
       </div>
     </section>
 
+    <section class="note-panel" id="fluseConnection">
+      <h3>Mit Fluse verbinden</h3>
+      <p class="summary" id="fluseStatus" role="status">Fluse kann Aufgaben und Häkchen lesen. Neue Vorschläge übernimmst du hier ausdrücklich selbst.</p>
+      <button class="btn" id="fluseConnect" type="button">Mit Google anmelden</button>
+      <button class="btn" id="flusePair" type="button" hidden>Mit Fluse verbinden</button>
+      <button class="btn" id="fluseManage" type="button" hidden>Verbindung verwalten</button>
+      <div id="fluseSuggestions"></div>
+    </section>
+
     <section class="ideas-panel">
       <h3>Ideen übernehmen</h3>
       <div class="idea-head">
@@ -1010,6 +1019,7 @@ function loadData(){
   return loaded;
 }
 function save(){
+  globalThis.fluseSync?.localChanged();
   localStorage.setItem(STORAGE_KEY,JSON.stringify(data));
   scheduleFirebaseSave();
 }
@@ -2377,5 +2387,7 @@ if("serviceWorker" in navigator){
   window.addEventListener("load",()=>navigator.serviceWorker.register("service-worker.js").catch(console.warn));
 }
 </script>
+<script src="fluse-core.js"></script>
+<script src="fluse-sync.js"></script>
 </body>
 </html>
